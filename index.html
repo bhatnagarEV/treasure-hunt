@@ -116,15 +116,32 @@
       justify-content: center;
       z-index: 50;
     }
-    .gate .card {
-      background: #fff;
-      border: 2px solid var(--grid);
-      border-radius: 12px;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, .25);
-      max-width: 520px;
-      width: 92%;
-      padding: 18px;
-    }
+    /* Make the name modal itself behave like a column and cap its height */
+.gate .card {
+  display: flex;
+  flex-direction: column;
+  max-height: 85vh;      /* modal never grows beyond the viewport */
+  overflow: hidden;      /* inner area will scroll instead */
+}
+
+/* Scrollable instructions pane (the big directions box) */
+.gate .howto {
+  margin-top: 12px;
+  flex: 1 1 auto;        /* take remaining space in the modal */
+  overflow: auto;        /* <-- scrolls here */
+  padding: 12px;
+  border: 1px solid var(--grid, #e5e7eb);
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #111827;
+  -webkit-overflow-scrolling: touch;  /* nicer iOS scrolling */
+}
+
+/* (optional, tidy headings & text inside the howto box) */
+.gate .howto h3 { margin: 0 0 8px; font-size: 16px; color: var(--accent, #0284c7); }
+.gate .howto h4 { margin: 14px 0 6px; font-size: 14px; color: #0f172a; }
+.gate .howto p, .gate .howto li { margin: 6px 0; font-size: 14px; line-height: 1.45; }
+.gate .howto code { background: #eef2f7; padding: 1px 4px; border-radius: 6px; }
     .hidden { display: none; }
   </style>
 </head>
@@ -177,18 +194,71 @@
 
   <!-- Name gate (always shown until Start is clicked) -->
   <div id="gate" class="gate">
-    <div class="card">
-      <h2>Enter your name to begin</h2>
-      <p class="muted">
-        Your name will be shown next to your score. (We'll remember it for convenience, but you must click Start each session.)
-      </p>
-      <div class="io" style="margin-top:8px">
-        <input id="nameInput" placeholder="Your name" autocomplete="off" />
-        <button id="start">Start Game</button>
-      </div>
-      <div id="nameMsg" class="msg"></div>
+  <div class="card">
+    <h2>Enter your name to begin</h2>
+    <p class="muted">
+      Your name will be shown next to your score. (We’ll remember it for convenience, but you must click Start each session.)
+    </p>
+
+    <div class="io" style="margin-top:8px">
+      <input id="nameInput" placeholder="Your name" autocomplete="off" />
+      <button id="start">Start Game</button>
+    </div>
+    <div id="nameMsg" class="msg"></div>
+
+    <!-- Student directions embedded in the name screen -->
+    <div class="howto" aria-label="Student Directions">
+      <h3>Treasure Hunt: Arrays &amp; Loops — Student Directions</h3>
+
+      <h4>Goal</h4>
+      <p>Travel across the island by solving Java array/loop puzzles. Each <strong>correct answer</strong> unlocks a <strong>random new location</strong>. Finish all 10 to see your <strong>final path</strong> and <strong>score</strong>.</p>
+
+      <h4>How to Start</h4>
+      <ol>
+        <li>Type your <strong>name</strong> above and click <strong>Start Game</strong>.</li>
+        <li>The <strong>left</strong> shows a code snippet and question; the <strong>right</strong> shows the island with nodes.</li>
+      </ol>
+
+      <h4>Answering</h4>
+      <ul>
+        <li><strong>No calculators</strong>. Use scratch paper if needed.</li>
+        <li>Enter the <strong>actual result</strong> of the code (not a question number), then click <strong>Submit</strong>.</li>
+        <li>Formats:
+          <ul>
+            <li>Numbers: <code>3</code>, <code>6.0</code>, <code>14</code></li>
+            <li>Int array: <code>{2,4,6}</code></li>
+            <li>Boolean array: <code>{false,true,false,false}</code></li>
+          </ul>
+          Spacing inside braces doesn’t matter (e.g., <code>{ 2, 4, 6 }</code> is OK).
+        </li>
+      </ul>
+
+      <h4>Timing &amp; Attempts</h4>
+      <ul>
+        <li><strong>Game timer:</strong> 120 seconds total.</li>
+        <li><strong>Per-question timer:</strong> 60 seconds (timeout = a miss, <strong>−5 pts</strong>, <strong>−5s</strong>).</li>
+        <li><strong>Attempts per question:</strong> 3 tries. Each wrong = <strong>−5 pts</strong>, <strong>−5s</strong>.</li>
+        <li>Repeating the <strong>same wrong answer</strong> is blocked—don’t guess, rethink.</li>
+        <li>After 3 misses, the question <strong>locks for 15s</strong> (cooldown shown).</li>
+      </ul>
+
+      <h4>Movement &amp; Path</h4>
+      <ul>
+        <li>Each correct answer jumps to a <strong>random unsolved node</strong> on the map.</li>
+        <li>Blue lines connect visited nodes (your <strong>path</strong>).</li>
+        <li>After all 10, a summary shows your <strong>name</strong>, <strong>final score</strong>, and <strong>path order</strong>.</li>
+      </ul>
+
+      <h4>Tips</h4>
+      <ul>
+        <li>Watch for <strong>integer vs. double</strong> division.</li>
+        <li>For arrays, check <strong>length and order</strong>.</li>
+        <li>For averages, note whether the method uses <strong>int</strong> or <strong>double</strong> division.</li>
+        <li>For booleans, trace the loop carefully.</li>
+      </ul>
     </div>
   </div>
+</div>
 
   <!-- Summary modal -->
   <div id="pathModal" class="gate hidden">
