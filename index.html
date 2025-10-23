@@ -1,0 +1,885 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Treasure Hunt – Java Arrays & Loops</title>
+  <style>
+    :root {
+      --bg: #fafafa;
+      --ink: #111827;
+      --panel: #ffffff;
+      --grid: #e5e7eb;
+      --accent: #0284c7;
+      --ok: #16a34a;
+      --bad: #dc2626;
+    }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 16px/1.5 system-ui, Segoe UI, Roboto, Inter, Arial;
+    }
+    .wrap { max-width: 1400px; margin: 0 auto; padding: 24px; }
+    h1 { margin: 0 0 12px; color: var(--accent); }
+
+    /* Canonical two-column layout (never stacks; scrolls horizontally if too narrow) */
+    .grid {
+      display: grid;
+      grid-template-columns: 380px minmax(640px, 1fr);
+      gap: 18px;
+      align-items: start;
+      width: 100%;
+      overflow-x: auto;
+    }
+    .panel {
+      background: var(--panel);
+      border: 2px solid var(--grid);
+      border-radius: 12px;
+      min-width: 0; /* prevent wrap */
+    }
+    .panel .pad { padding: 16px; }
+
+    /* Viewer */
+    .code {
+      white-space: pre-wrap;
+      background: #f3f4f6;
+      border: 1px solid #d1d5db;
+      border-radius: 12px;
+      padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: #111827;
+    }
+    .io { display: flex; gap: 8px; margin-top: 10px; }
+    .io input {
+      flex: 1;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid #d1d5db;
+      background: #fff;
+      color: #111827;
+    }
+    .io button {
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid #d1d5db;
+      background: linear-gradient(135deg, #bae6fd, #a7f3d0);
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .msg { margin-top: 8px; font-weight: 700; }
+    .ok { color: var(--ok); }
+    .bad { color: var(--bad); }
+    .muted { color: #475569; }
+
+    /* Map + path overlay */
+    #map {
+      position: relative;
+      min-height: 560px;
+      /* Fallback background if image not found */
+      background: #f1f5f9;
+      border: 2px dashed var(--grid);
+      border-radius: 12px;
+      background-size: cover;
+      background-position: center;
+    }
+    .node {
+      position: absolute;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 120px;
+      height: 60px;
+      border-radius: 12px;
+      background: #fff;
+      border: 2px solid #94a3b8;
+      box-shadow: 0 6px 14px rgba(0, 0, 0, .08);
+    }
+    .node.active { border-color: var(--accent); background: #e0f2fe; }
+    .node.completed { border-color: #86efac; background: #ecfdf5; }
+
+    .pathsvg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .pathsvg line { stroke: #0284c7; stroke-width: 3; stroke-linecap: round; opacity: .9; }
+    .pathsvg circle { fill: #0284c7; opacity: .9; }
+
+    .score { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+    .score div { font-weight: 700; }
+
+    /* Modals (outside .wrap to avoid layout collisions) */
+    .gate {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, .45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+    }
+    .gate .card {
+      background: #fff;
+      border: 2px solid var(--grid);
+      border-radius: 12px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, .25);
+      max-width: 520px;
+      width: 92%;
+      padding: 18px;
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Treasure Hunt – Java Arrays & Loops</h1>
+
+    <div class="score">
+      <div>⏱️ Game: <span id="timer">120</span>s</div>
+      <div>🕒 Question: <span id="qTimer">60</span>s</div>
+      <div>⭐ Score: <span id="score">0</span></div>
+      <div>👤 Name: <span id="playerName">—</span></div>
+      <div>📦 Solved: <span id="solved">0</span>/10</div>
+    </div>
+
+    <div class="grid">
+      <!-- LEFT -->
+      <div class="panel" id="viewer">
+        <div class="pad">
+          <h2 id="title">Map Node</h2>
+          <div class="muted" id="tag">
+            Enter the exact result of the code. Examples:
+            <code>3</code>, <code>6.0</code>, <code>{2,4,6}</code>, <code>{false,true,false,false}</code>.
+          </div>
+          <div id="code" class="code"></div>
+          <div class="io">
+            <input id="answer" placeholder="your answer" autocomplete="off" />
+            <button id="submit">Submit</button>
+            <button id="reset">Reset</button>
+          </div>
+          <div id="msg" class="msg"></div>
+          <div id="attempts" class="muted" style="font-size:13px"></div>
+        </div>
+      </div>
+
+      <!-- RIGHT -->
+      <div class="panel" id="right">
+        <div class="pad">
+          <h2>Treasure Hunt</h2>
+          <div id="map">
+            <svg id="pathSvg" class="pathsvg"></svg>
+          </div>
+          <p class="muted" style="margin-top:8px">
+            If your window is very narrow, this layout will scroll horizontally rather than stacking.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Name gate (always shown until Start is clicked) -->
+  <div id="gate" class="gate">
+    <div class="card">
+      <h2>Enter your name to begin</h2>
+      <p class="muted">
+        Your name will be shown next to your score. (We'll remember it for convenience, but you must click Start each session.)
+      </p>
+      <div class="io" style="margin-top:8px">
+        <input id="nameInput" placeholder="Your name" autocomplete="off" />
+        <button id="start">Start Game</button>
+      </div>
+      <div id="nameMsg" class="msg"></div>
+    </div>
+  </div>
+
+  <!-- Summary modal -->
+  <div id="pathModal" class="gate hidden">
+    <div class="card">
+      <h2>Run Summary</h2>
+      <p class="muted">
+        Player: <strong><span id="summaryName">—</span></strong>
+        • Score: <strong><span id="summaryScore">0</span></strong>
+      </p>
+      <p class="muted">Path taken:</p>
+      <div class="code" style="max-height:240px;overflow:auto">
+        <div id="summaryPath"></div>
+      </div>
+      <div class="io" style="margin-top:10px">
+        <button id="closeSummary">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ---------- Utilities ----------
+    function normalize(s) {
+      s = String(s || "").trim();
+      s = s.replace(/\s+/g, " ");
+      s = s.replace(/\{\s+/g, "{");
+      s = s.replace(/\s+\}/g, "}");
+      s = s.replace(/,\s+/g, ",");
+      s = s.replace(/\bTrue\b/gi, "true");
+      s = s.replace(/\bFalse\b/gi, "false");
+      return s;
+    }
+
+    // ---------- DOM refs ----------
+    const mapEl = document.getElementById("map");
+    const pathSvg = document.getElementById("pathSvg");
+    const titleEl = document.getElementById("title");
+    const codeEl = document.getElementById("code");
+    const answerEl = document.getElementById("answer");
+    const submitBtn = document.getElementById("submit");
+    const resetBtn = document.getElementById("reset");
+    const msgEl = document.getElementById("msg");
+    const attemptsEl = document.getElementById("attempts");
+
+    const timerEl = document.getElementById("timer");
+    const qTimerEl = document.getElementById("qTimer");
+    const scoreEl = document.getElementById("score");
+    const solvedEl = document.getElementById("solved");
+    const playerNameEl = document.getElementById("playerName");
+
+    const gate = document.getElementById("gate");
+    const nameInput = document.getElementById("nameInput");
+    const startBtn = document.getElementById("start");
+    const nameMsg = document.getElementById("nameMsg");
+
+    const pathModal = document.getElementById("pathModal");
+    const summaryName = document.getElementById("summaryName");
+    const summaryScore = document.getElementById("summaryScore");
+    const summaryPath = document.getElementById("summaryPath");
+    const closeSummary = document.getElementById("closeSummary");
+
+    // ---------- Problems (spaced, one statement per line) ----------
+    const nodes = [
+      {
+        id: 1,
+        key: "#1",
+        code:
+`int count = 0;
+int[] nums = { 1, 4, 16, 200, 52, 1, 3, 10, 21 };
+for (int e : nums) {
+  if (e > 20) {
+    count++;
+  }
+}
+What is the value of count?`,
+        expect: (s) => normalize(s) === "3"
+      },
+      {
+        id: 2,
+        key: "#2",
+        code:
+`public double ave2(int[] a) {
+  int sum = 0;
+  for (int x : a) {
+    sum += x;
+  }
+  return (double) sum / a.length;
+}
+If arr = { 4, 5, 8, 9 }, what will ave2(arr) return?`,
+        expect: (s) => normalize(s) === "6.5"
+      },
+      {
+        id: 3,
+        key: "#3",
+        code:
+`public double ave(int[] a) {
+  int sum = 0;
+  for (int x : a) {
+    sum += x;
+  }
+  return sum / a.length;
+}
+If arr = { 4, 5, 8, 9 }, what will ave(arr) return?`,
+        expect: (s) => normalize(s) === "6"
+      },
+      {
+        id: 4,
+        key: "#4",
+        code:
+`int[] nums = { 15, 10, 20, 5, 10 };
+int min = nums[0];
+for (int v : nums) {
+  if (v < min) {
+    min = v;
+  }
+}
+What is min after the loop?`,
+        expect: (s) => normalize(s) === "5"
+      },
+      {
+        id: 5,
+        key: "#5",
+        code:
+`public int find(double[] list, double n) {
+  int t = 0;
+  for (double v : list) {
+    if (v == n) {
+      return t;
+    }
+    t++;
+  }
+  return -1;
+}
+If arr = { 5, 0, 4, 3 }, what will find(arr, 4) return?`,
+        expect: (s) => normalize(s) === "2"
+      },
+      {
+        id: 6,
+        key: "#6",
+        code:
+`public int count(String[] names) {
+  int total = 0;
+  for (String s : names) {
+    total += s.length();
+  }
+  return total;
+}
+If words = { "fish", "dog", "cat", "bird" }, what will count(words) return?`,
+        expect: (s) => normalize(s) === "14"
+      },
+      {
+        id: 7,
+        key: "#7",
+        code:
+`public int[] counting(int[] start) {
+  int[] stop = new int[start.length];
+  for (int i = 0; i < start.length; i++) {
+    int c = 0;
+    for (int n : start) {
+      if (start[i] == n) {
+        c++;
+      }
+    }
+    stop[i] = c;
+  }
+  return stop;
+}
+If arr = { 1, 1, 1, 4, 4, 6, 7 }, what will counting(arr) return?`,
+        expect: (s) => normalize(s) === "{3,3,3,2,2,1,1}"
+      },
+      {
+        id: 8,
+        key: "#8",
+        code:
+`public boolean[] target(int[] arr, int v) {
+  boolean[] test = new boolean[arr.length];
+  int c = 0;
+  for (int x : arr) {
+    if (x == v) {
+      test[c] = true;
+    } else {
+      test[c] = false;
+    }
+    c++;
+  }
+  return test;
+}
+If nums = { 1, 2, 3, 4 }, what will target(nums, 2) return?`,
+        expect: (s) => normalize(s) === "{false,true,false,false}"
+      },
+      {
+        id: 9,
+        key: "#9",
+        code:
+`public int[] test(int[] first) {
+  int c = 0;
+  for (int n : first) {
+    if (n % 2 == 0) {
+      c++;
+    }
+  }
+  int[] second = new int[c];
+  int d = 0;
+  for (int n : first) {
+    if (n % 2 == 0) {
+      second[d] = n;
+      d++;
+    }
+  }
+  return second;
+}
+If arr = { 1, 2, 3, 4, 5, 6 }, what will test(arr) return?`,
+        expect: (s) => normalize(s) === "{2,4,6}"
+      },
+      {
+        id: 10,
+        key: "#10",
+        code:
+`public boolean[] greater(int[] arr) {
+  boolean[] ans = new boolean[arr.length];
+  int sum = 0;
+  for (int x : arr) {
+    sum += x;
+  }
+  int a = 0;
+  for (int y : arr) {
+    if (y > sum / arr.length) {
+      ans[a] = true;
+    }
+    a++;
+  }
+  return ans;
+}
+If nums = { 4, 6, 8, 9 }, what will greater(nums) return?`,
+        expect: (s) => normalize(s) === "{false,false,true,true}"
+      }
+    ];
+
+    // ---------- Layout & state ----------
+    const layoutPct = {
+      1:{x:.06,y:.08}, 2:{x:.25,y:.14}, 3:{x:.44,y:.08}, 4:{x:.63,y:.14}, 5:{x:.82,y:.08},
+      6:{x:.20,y:.42}, 7:{x:.40,y:.48}, 8:{x:.60,y:.42}, 9:{x:.80,y:.48}, 10:{x:.50,y:.78}
+    };
+
+    const nodeEls = new Map();
+    const centers = new Map();
+    let current = null;
+    let score = 0;
+    let solved = 0;
+    let gameTime = 120;
+    let qTime = 60;
+    let timer = null;
+    let qTimer = null;
+    let started = false;
+
+    const attempts = new Map(); // id -> { wrong:number, tried:Set<string>, lockUntil:number }
+    let pathOrder = [];
+    let lockTicker = null;
+
+    function setAnswerEnabled(enabled) {
+      answerEl.disabled = !enabled;
+      submitBtn.disabled = !enabled;
+    }
+    function updateLockUI(rec) {
+      const now = Date.now();
+      if (rec.lockUntil && now < rec.lockUntil) {
+        const remain = Math.ceil((rec.lockUntil - now) / 1000);
+        attemptsEl.textContent = `Attempts left: 0 • Cooldown: ${remain}s`;
+      }
+    }
+
+    // ---------- Render nodes (with non-overlap relaxation) ----------
+    function renderNodes() {
+      mapEl.innerHTML = "";
+      mapEl.appendChild(pathSvg); // keep SVG on top
+      nodeEls.clear();
+      nodes.forEach((n) => {
+        const el = document.createElement("div");
+        el.className = "node";
+        el.textContent = n.key;
+        mapEl.appendChild(el);
+        nodeEls.set(n.id, el);
+      });
+      positionNodes();
+    }
+
+    function positionNodes() {
+      const r = mapEl.getBoundingClientRect();
+      if (!r.width || !r.height) {
+        requestAnimationFrame(positionNodes);
+        return;
+      }
+      const W = r.width, H = r.height;
+      const PADX = 12, PADY = 12;
+      const NODEW = 120, NODEH = 60;
+      const PAD = 10;    // min gap between nodes
+      const ITER = 80;   // relax steps
+
+      // 1) Seed from percentages
+      const pos = new Map();
+      nodes.forEach((n) => {
+        const p = layoutPct[n.id] || { x: 0.1, y: 0.1 };
+        const left = Math.round(PADX + (W - NODEW - PADX * 2) * p.x);
+        const top  = Math.round(PADY + (H - NODEH - PADY * 2) * p.y);
+        pos.set(n.id, { x: left, y: top });
+      });
+
+      // 2) Relaxation to resolve overlaps
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      for (let it = 0; it < ITER; it++) {
+        let moved = false;
+        for (let i = 0; i < nodes.length; i++) {
+          for (let j = i + 1; j < nodes.length; j++) {
+            const a = nodes[i], b = nodes[j];
+            const pa = pos.get(a.id), pb = pos.get(b.id);
+
+            const ax1 = pa.x, ay1 = pa.y, ax2 = ax1 + NODEW, ay2 = ay1 + NODEH;
+            const bx1 = pb.x, by1 = pb.y, bx2 = bx1 + NODEW, by2 = by1 + NODEH;
+
+            // include PAD gap
+            const overlapX = Math.max(0, Math.min(ax2 + PAD, bx2 + PAD) - Math.max(ax1 - PAD, bx1 - PAD));
+            const overlapY = Math.max(0, Math.min(ay2 + PAD, by2 + PAD) - Math.max(ay1 - PAD, by1 - PAD));
+
+            if (overlapX > 0 && overlapY > 0) {
+              if (overlapX < overlapY) {
+                const push = overlapX / 2;
+                if (ax1 < bx1) { pa.x -= push; pb.x += push; } else { pa.x += push; pb.x -= push; }
+              } else {
+                const push = overlapY / 2;
+                if (ay1 < by1) { pa.y -= push; pb.y += push; } else { pa.y += push; pb.y -= push; }
+              }
+              pa.x = clamp(pa.x, PADX, W - NODEW - PADX);
+              pb.x = clamp(pb.x, PADX, W - NODEW - PADX);
+              pa.y = clamp(pa.y, PADY, H - NODEH - PADY);
+              pb.y = clamp(pb.y, PADY, H - NODEH - PADY);
+              moved = true;
+            }
+          }
+        }
+        if (!moved) break;
+      }
+
+      // 3) Apply + centers + redraw path
+      nodes.forEach((n) => {
+        const p = pos.get(n.id);
+        const el = nodeEls.get(n.id);
+        if (el && p) {
+          el.style.left = `${p.x}px`;
+          el.style.top  = `${p.y}px`;
+          centers.set(n.id, { x: p.x + NODEW / 2, y: p.y + NODEH / 2 });
+        }
+      });
+      drawPath();
+    }
+
+    // ---------- UI state per node ----------
+    function setActive(n) {
+      current = n;
+      nodeEls.forEach((el) => el.classList.remove("active"));
+      const el = nodeEls.get(n.id);
+      if (el) el.classList.add("active");
+
+      titleEl.textContent = `Map Node ${n.key}`;
+      codeEl.textContent  = n.code;
+      answerEl.value      = "";
+      msgEl.textContent   = "";
+
+      const rec = attempts.get(n.id) || { wrong: 0, tried: new Set(), lockUntil: 0 };
+      attemptsEl.textContent = `Attempts left: ${Math.max(0, 3 - rec.wrong)}`;
+
+      // Enforce lock immediately if needed
+      const now = Date.now();
+      if (rec.wrong >= 3 || (rec.lockUntil && now < rec.lockUntil)) {
+        setAnswerEnabled(false);
+        if (!rec.lockUntil || now >= rec.lockUntil) {
+          rec.lockUntil = now + 15000; // 15s
+          attempts.set(n.id, rec);
+        }
+        if (lockTicker) clearInterval(lockTicker);
+        lockTicker = setInterval(() => {
+          const now2 = Date.now();
+          if (now2 >= rec.lockUntil) {
+            clearInterval(lockTicker);
+            lockTicker = null;
+            rec.lockUntil = 0;
+            attempts.set(n.id, rec);
+            attemptsEl.textContent = `Attempts left: 0`;
+            setAnswerEnabled(true);
+          } else {
+            updateLockUI(rec);
+          }
+        }, 250);
+      } else {
+        setAnswerEnabled(true);
+      }
+
+      // Start per-question timer (60s)
+      clearInterval(qTimer);
+      qTime = 60;
+      qTimerEl.textContent = qTime;
+      qTimer = setInterval(() => {
+        qTime = Math.max(0, qTime - 1);
+        qTimerEl.textContent = qTime;
+        if (qTime === 0) {
+          missTimeout();
+        }
+      }, 1000);
+    }
+
+    // ---------- Miss due to timeout ----------
+    function missTimeout() {
+      clearInterval(qTimer);
+      const rec = attempts.get(current.id) || { wrong: 0, tried: new Set(), lockUntil: 0 };
+      rec.wrong += 1;
+      attempts.set(current.id, rec);
+
+      score    = Math.max(0, score - 5);
+      gameTime = Math.max(0, gameTime - 5);
+      scoreEl.textContent = score;
+      timerEl.textContent = gameTime;
+
+      msgEl.textContent = `⏲️ Time's up. Counted as a miss (−5 pts, −5s). Attempts left: ${Math.max(0, 3 - rec.wrong)}`;
+      attemptsEl.textContent = `Attempts left: ${Math.max(0, 3 - rec.wrong)}`;
+
+      // Lock if exhausted
+      if (rec.wrong >= 3 && !rec.lockUntil) {
+        rec.lockUntil = Date.now() + 15000;
+        attempts.set(current.id, rec);
+        setAnswerEnabled(false);
+        if (lockTicker) clearInterval(lockTicker);
+        lockTicker = setInterval(() => {
+          const now2 = Date.now();
+          if (now2 >= rec.lockUntil) {
+            clearInterval(lockTicker);
+            lockTicker = null;
+            rec.lockUntil = 0;
+            attempts.set(current.id, rec);
+            attemptsEl.textContent = `Attempts left: 0`;
+            setAnswerEnabled(true);
+          } else {
+            updateLockUI(rec);
+          }
+        }, 250);
+      }
+
+      // restart question timer
+      qTime = 60;
+      qTimerEl.textContent = qTime;
+      qTimer = setInterval(() => {
+        qTime = Math.max(0, qTime - 1);
+        qTimerEl.textContent = qTime;
+        if (qTime === 0) {
+          missTimeout();
+        }
+      }, 1000);
+    }
+
+    // ---------- Submit answer ----------
+    function tryAdvance() {
+      if (!current) return;
+
+      const rec = attempts.get(current.id) || { wrong: 0, tried: new Set(), lockUntil: 0 };
+      const now = Date.now();
+
+      // Hard block while locked / exhausted
+      if (rec.wrong >= 3 || (rec.lockUntil && now < rec.lockUntil)) {
+        if (!rec.lockUntil || now >= rec.lockUntil) {
+          rec.lockUntil = now + 15000;
+          attempts.set(current.id, rec);
+        }
+        setAnswerEnabled(false);
+        if (lockTicker) clearInterval(lockTicker);
+        lockTicker = setInterval(() => {
+          const now2 = Date.now();
+          if (now2 >= rec.lockUntil) {
+            clearInterval(lockTicker);
+            lockTicker = null;
+            rec.lockUntil = 0;
+            attempts.set(current.id, rec);
+            attemptsEl.textContent = `Attempts left: 0`;
+            setAnswerEnabled(true);
+          } else {
+            updateLockUI(rec);
+          }
+        }, 250);
+        msgEl.textContent = "🔒 Attempts exhausted. Cooldown active.";
+        msgEl.className = "msg bad";
+        return;
+      }
+
+      const ans = normalize(answerEl.value);
+      if (!ans) {
+        msgEl.textContent = "Enter an answer first";
+        msgEl.className = "msg bad";
+        return;
+      }
+      if (rec.tried.has(ans)) {
+        msgEl.textContent = "⚠️ You already tried that exact answer.";
+        return;
+      }
+
+      const ok = current.expect(ans);
+      if (!ok) {
+        rec.wrong += 1;
+        rec.tried.add(ans);
+        attempts.set(current.id, rec);
+
+        score    = Math.max(0, score - 5);
+        gameTime = Math.max(0, gameTime - 5);
+        scoreEl.textContent = score;
+        timerEl.textContent = gameTime;
+
+        msgEl.textContent = `❌ Incorrect (−5 pts, −5s). Attempts left: ${Math.max(0, 3 - rec.wrong)}`;
+        attemptsEl.textContent = `Attempts left: ${Math.max(0, 3 - rec.wrong)}`;
+
+        // Start lock if hit 3
+        if (rec.wrong >= 3 && !rec.lockUntil) {
+          rec.lockUntil = Date.now() + 15000;
+          attempts.set(current.id, rec);
+          setAnswerEnabled(false);
+          if (lockTicker) clearInterval(lockTicker);
+          lockTicker = setInterval(() => {
+            const now2 = Date.now();
+            if (now2 >= rec.lockUntil) {
+              clearInterval(lockTicker);
+              lockTicker = null;
+              rec.lockUntil = 0;
+              attempts.set(current.id, rec);
+              attemptsEl.textContent = `Attempts left: 0`;
+              setAnswerEnabled(true);
+            } else {
+              updateLockUI(rec);
+            }
+          }, 250);
+        }
+        return;
+      }
+
+      // correct
+      clearInterval(qTimer);
+      const el = nodeEls.get(current.id);
+      if (el) el.classList.add("completed");
+      solved += 1;
+      solvedEl.textContent = solved;
+
+      score += 10;
+      scoreEl.textContent = score;
+
+      msgEl.textContent = "✅ Correct! +10 points";
+      msgEl.className = "msg ok";
+
+      if (solved === nodes.length) {
+        clearInterval(timer);
+        showSummary();
+        return;
+      }
+
+      // jump to random unsolved
+      const remain = nodes.filter((x) => !(nodeEls.get(x.id)?.classList.contains("completed")));
+      const next   = remain[Math.floor(Math.random() * remain.length)] || null;
+      if (next) {
+        pathOrder.push(next.id);
+        drawPath();
+        setActive(next);
+      }
+    }
+
+    // ---------- Path drawing ----------
+    function drawPath() {
+      if (!pathSvg) return;
+      pathSvg.innerHTML = "";
+      if (pathOrder.length < 1 && current) pathOrder = [current.id];
+      if (pathOrder.length < 2) return;
+
+      for (let i = 1; i < pathOrder.length; i++) {
+        const a = centers.get(pathOrder[i - 1]);
+        const b = centers.get(pathOrder[i]);
+        if (!a || !b) continue;
+
+        const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        line.setAttribute("x1", a.x);
+        line.setAttribute("y1", a.y);
+        line.setAttribute("x2", b.x);
+        line.setAttribute("y2", b.y);
+        pathSvg.appendChild(line);
+
+        const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        dot.setAttribute("cx", b.x);
+        dot.setAttribute("cy", b.y);
+        dot.setAttribute("r", "4");
+        pathSvg.appendChild(dot);
+      }
+    }
+
+    // ---------- Game control ----------
+    function reset() {
+      clearInterval(timer);
+      clearInterval(qTimer);
+      if (lockTicker) { clearInterval(lockTicker); lockTicker = null; }
+      setAnswerEnabled(true);
+
+      score    = 0;
+      solved   = 0;
+      gameTime = 120;
+      qTime    = 60;
+
+      scoreEl.textContent = score;
+      solvedEl.textContent = solved;
+      timerEl.textContent = gameTime;
+      qTimerEl.textContent = qTime;
+
+      attempts.clear();
+      pathOrder = [];
+      nodeEls.forEach((el) => el.classList.remove("completed", "active"));
+
+      renderNodes();
+
+      // random start node
+      const startNode = nodes[Math.floor(Math.random() * nodes.length)];
+      setActive(startNode);
+      pathOrder = [startNode.id];
+
+      // game timer
+      timer = setInterval(() => {
+        gameTime = Math.max(0, gameTime - 1);
+        timerEl.textContent = gameTime;
+        if (gameTime === 0) {
+          clearInterval(timer);
+          msgEl.textContent = "⏰ Time up!";
+        }
+      }, 1000);
+    }
+
+    function showSummary() {
+      summaryName.textContent  = playerNameEl.textContent || "—";
+      summaryScore.textContent = String(score);
+      const labels = pathOrder.map((id) => nodes.find((n) => n.id === id)?.key || ("#" + id));
+      summaryPath.innerHTML = labels.join(" ➜ ");
+      pathModal.classList.remove("hidden");
+    }
+
+    // ---------- Name gate (always shows until Start clicked) ----------
+    function startGame() {
+      if (started) return;
+      started = true;
+      gate.classList.add("hidden");
+      reset();
+    }
+
+    // Prefill name if saved, but DO NOT auto-start. Show gate until Start is clicked.
+    const saved = localStorage.getItem("treasureHuntName");
+    if (saved) nameInput.value = saved;
+
+    startBtn.onclick = () => {
+      const nm = (nameInput.value || "").trim();
+      if (!nm) {
+        nameMsg.textContent = "Please enter your name.";
+        nameMsg.className = "msg bad";
+        return;
+      }
+      localStorage.setItem("treasureHuntName", nm);
+      playerNameEl.textContent = nm;
+      startGame();
+    };
+
+    closeSummary.onclick = () => pathModal.classList.add("hidden");
+
+    // ---------- Wire & Init ----------
+    submitBtn.onclick = tryAdvance;
+    resetBtn.onclick = reset;
+    document.addEventListener("keydown", (e) => { if (e.key === "Enter") tryAdvance(); });
+
+    // Render nodes & position before starting (gate overlays the page)
+    renderNodes();
+    positionNodes();
+    window.addEventListener("resize", () => { positionNodes(); drawPath(); });
+
+    // Show a random node visually under the gate (no timers yet)
+    const bootNode = nodes[Math.floor(Math.random() * nodes.length)];
+    setActive(bootNode);
+    pathOrder = [bootNode.id];
+
+    // ---------- Map background image loader ----------
+    (function () {
+      const img = new Image();
+      img.onload = () => {
+        // Use your custom image if found
+        mapEl.style.backgroundImage = "url('assets/treasure-hunt.jpg')";
+      };
+      // If this path exists in your repo, it will be used. Otherwise fallback stays.
+      img.src = "assets/treasure-hunt.jpg";
+    })();
+  </script>
+</body>
+</html>
